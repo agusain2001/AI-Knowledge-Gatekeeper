@@ -1,0 +1,42 @@
+version: '3.8'
+
+services:
+  # PostgreSQL Database
+  postgres:
+    image: postgres:15-alpine
+    container_name: gatekeeper_postgres
+    environment:
+      POSTGRES_USER: gatekeeper
+      POSTGRES_PASSWORD: gatekeeper_secret
+      POSTGRES_DB: gatekeeper_db
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U gatekeeper -d gatekeeper_db"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # AI Knowledge Gatekeeper Application
+  gatekeeper:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: gatekeeper_app
+    ports:
+      - "8000:8000"
+    environment:
+      - DATABASE_URL=postgresql+asyncpg://gatekeeper:gatekeeper_secret@postgres:5432/gatekeeper_db
+      - CHROMA_PERSIST_DIRECTORY=/app/chroma_data
+    volumes:
+      - ./chroma_data:/app/chroma_data
+      - ./.env:/app/.env
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  postgres_data:
